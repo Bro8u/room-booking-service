@@ -26,5 +26,5 @@ def create_schedule(
     if current_user["role"] != "admin":
         raise AppError(403, "FORBIDDEN", "only admin can create schedules")
 
-    schedule = schedules_service.create_schedule(db, roomId, data)
-    return ScheduleCreateResponse(schedule=to_schedule_response(schedule))
+    schedule, schedule_intervals = schedules_service.create_schedule(db, roomId, data)
+    return ScheduleCreateResponse(schedule=to_schedule_response(schedule, schedule_intervals))

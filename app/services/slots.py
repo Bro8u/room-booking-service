@@ -14,19 +14,18 @@ from app.utils import build_utc_datetime
 SLOT_DURATION_MINUTES = 30
 
 
-def generate_slot_pairs_for_date(target_date: date, schedule) -> list[tuple[datetime, datetime]]:
-    if target_date.isoweekday() not in schedule.days_of_week:
-        return []
-
+def generate_slot_pairs_for_date(target_date: date, schedule_intervals) -> list[tuple[datetime, datetime]]:
     pairs = []
-    current_start = build_utc_datetime(target_date, schedule.start_time)
-    day_end = build_utc_datetime(target_date, schedule.end_time)
     step = timedelta(minutes=SLOT_DURATION_MINUTES)
 
-    while current_start + step <= day_end:
-        current_end = current_start + step
-        pairs.append((current_start, current_end))
-        current_start = current_end
+    for interval in schedule_intervals:
+        current_start = build_utc_datetime(target_date, interval.start_time)
+        interval_end = build_utc_datetime(target_date, interval.end_time)
+
+        while current_start + step <= interval_end:
+            current_end = current_start + step
+            pairs.append((current_start, current_end))
+            current_start = current_end
 
     return pairs
 
@@ -46,7 +45,13 @@ def list_available_slots(db: Session, room_id, target_date: date):
     slots = slots_repository.list_by_room_and_range(db, room_id, range_start, range_end)
 
     if not slots:
-        slot_pairs = generate_slot_pairs_for_date(target_date, schedule)
+        schedule_intervals = schedules_repository.list_intervals_by_schedule_and_day(
+            db,
+            schedule.id,
+            target_date.isoweekday(),
+        )
+        slot_pairs = generate_slot_pairs_for_date(target_date, schedule_intervals)
+
         if slot_pairs:
             try:
                 slots_repository.create_many(db, room_id, slot_pairs)

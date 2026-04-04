@@ -41,6 +41,29 @@ class Schedule(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
 
 
+class ScheduleInterval(Base):
+    __tablename__ = "schedule_intervals"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    schedule_id = Column(UUID(as_uuid=True), ForeignKey("schedules.id"), nullable=False)
+    day_of_week = Column(Integer, nullable=False)
+    start_time = Column(Time(), nullable=False)
+    end_time = Column(Time(), nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+    __table_args__ = (
+        CheckConstraint("day_of_week >= 1 AND day_of_week <= 7", name="ck_schedule_intervals_day_of_week"),
+        UniqueConstraint(
+            "schedule_id",
+            "day_of_week",
+            "start_time",
+            "end_time",
+            name="uq_sched_intervals_sched_day_start_end",
+        ),
+        Index("ix_schedule_intervals_schedule_id_day_of_week_start_time", "schedule_id", "day_of_week", "start_time"),
+    )
+
+
 class Slot(Base):
     __tablename__ = "slots"
 

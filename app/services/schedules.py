@@ -3,27 +3,77 @@ from sqlalchemy.orm import Session
 from app.errors import AppError
 from app.repositories import rooms as rooms_repository
 from app.repositories import schedules as schedules_repository
-from app.utils import is_30_minute_aligned
-
-
-def normalize_days_of_week(days_of_week: list[int]) -> list[int]:
-    normalized = sorted(set(days_of_week))
-    if not normalized:
-        raise AppError(400, "INVALID_REQUEST", "daysOfWeek cannot be empty")
-
-    for day in normalized:
-        if day < 1 or day > 7:
-            raise AppError(400, "INVALID_REQUEST", "daysOfWeek must contain values from 1 to 7")
-
-    return normalized
 
 
 def validate_time_range(start_time, end_time) -> None:
-    if not is_30_minute_aligned(start_time) or not is_30_minute_aligned(end_time):
-        raise AppError(400, "INVALID_REQUEST", "time values must be aligned to 30 minutes")
-
     if end_time <= start_time:
         raise AppError(400, "INVALID_REQUEST", "endTime must be greater than startTime")
+
+
+def normalize_intervals(intervals) -> list[dict]:
+    if not intervals:
+        raise AppError(400, "INVALID_REQUEST", "intervals cannot be empty")
+
+    normalized_intervals = []
+
+    for interval in intervals:
+        validate_time_range(interval.startTime, interval.endTime)
+        normalized_intervals.append(
+            {
+                "startTime": interval.startTime,
+                "endTime": interval.endTime,
+            }
+        )
+
+    normalized_intervals.sort(key=lambda item: item["startTime"])
+
+    previous_interval = None
+    for interval in normalized_intervals:
+        if previous_interval is not None and interval["startTime"] < previous_interval["endTime"]:
+            raise AppError(400, "INVALID_REQUEST", "intervals inside one day must not overlap")
+        previous_interval = interval
+
+    return normalized_intervals
+
+
+def normalize_days(days) -> list[dict]:
+    if not days:
+        raise AppError(400, "INVALID_REQUEST", "days cannot be empty")
+
+    normalized_days = []
+    seen_days = set()
+
+    for day in days:
+        if day.dayOfWeek < 1 or day.dayOfWeek > 7:
+            raise AppError(400, "INVALID_REQUEST", "dayOfWeek must contain values from 1 to 7")
+
+        if day.dayOfWeek in seen_days:
+            raise AppError(400, "INVALID_REQUEST", "dayOfWeek must not be duplicated")
+
+        seen_days.add(day.dayOfWeek)
+        normalized_days.append(
+            {
+                "dayOfWeek": day.dayOfWeek,
+                "intervals": normalize_intervals(day.intervals),
+            }
+        )
+
+    normalized_days.sort(key=lambda item: item["dayOfWeek"])
+    return normalized_days
+
+
+def build_legacy_schedule_values(normalized_days: list[dict]):
+    days_of_week = []
+    start_times = []
+    end_times = []
+
+    for day in normalized_days:
+        days_of_week.append(day["dayOfWeek"])
+        for interval in day["intervals"]:
+            start_times.append(interval["startTime"])
+            end_times.append(interval["endTime"])
+
+    return days_of_week, min(start_times), max(end_times)
 
 
 def create_schedule(db: Session, room_id, data):
@@ -38,16 +88,20 @@ def create_schedule(db: Session, room_id, data):
     if existing_schedule is not None:
         raise AppError(409, "SCHEDULE_EXISTS", "schedule for this room already exists and cannot be changed")
 
-    days_of_week = normalize_days_of_week(data.daysOfWeek)
-    validate_time_range(data.startTime, data.endTime)
+    normalized_days = normalize_days(data.days)
+    days_of_week, start_time, end_time = build_legacy_schedule_values(normalized_days)
 
     schedule = schedules_repository.create_schedule(
         db=db,
         room_id=room_id,
         days_of_week=days_of_week,
-        start_time=data.startTime,
-        end_time=data.endTime,
+        start_time=start_time,
+        end_time=end_time,
     )
+    schedules_repository.create_intervals(db, schedule.id, normalized_days)
+
     db.commit()
     db.refresh(schedule)
-    return schedule
+
+    schedule_intervals = schedules_repository.list_intervals_by_schedule_id(db, schedule.id)
+    return schedule, schedule_intervals

@@ -6,7 +6,7 @@ from app.utils import utc_now
 USER_ID = "00000000-0000-0000-0000-000000000002"
 
 
-def test_e2e_create_room_schedule_and_booking(client):
+def test_e2e_create_room_flexible_schedule_and_booking(client):
     admin_login = client.post("/dummyLogin", json={"role": "admin"})
     admin_token = admin_login.json()["token"]
     admin_headers = {"Authorization": f"Bearer {admin_token}"}
@@ -30,14 +30,23 @@ def test_e2e_create_room_schedule_and_booking(client):
         f"/rooms/{room_id}/schedule/create",
         json={
             "roomId": room_id,
-            "daysOfWeek": [target_date.isoweekday()],
-            "startTime": "09:00",
-            "endTime": "11:00",
+            "days": [
+                {
+                    "dayOfWeek": target_date.isoweekday(),
+                    "intervals": [
+                        {"startTime": "09:00:00", "endTime": "12:00:00"},
+                        {"startTime": "14:00:00", "endTime": "15:30:00"},
+                    ],
+                }
+            ],
         },
         headers=admin_headers,
     )
 
     assert create_schedule_response.status_code == 201
+    schedule = create_schedule_response.json()["schedule"]
+    assert schedule["days"][0]["dayOfWeek"] == target_date.isoweekday()
+    assert len(schedule["days"][0]["intervals"]) == 2
 
     user_login = client.post("/dummyLogin", json={"role": "user"})
     user_token = user_login.json()["token"]
@@ -51,7 +60,7 @@ def test_e2e_create_room_schedule_and_booking(client):
 
     assert slots_response.status_code == 200
     slots = slots_response.json()["slots"]
-    assert len(slots) == 4
+    assert len(slots) == 9
 
     create_booking_response = client.post(
         "/bookings/create",
@@ -86,9 +95,12 @@ def test_e2e_cancel_booking_idempotent(client):
         f"/rooms/{room_id}/schedule/create",
         json={
             "roomId": room_id,
-            "daysOfWeek": [target_date.isoweekday()],
-            "startTime": "09:00",
-            "endTime": "10:00",
+            "days": [
+                {
+                    "dayOfWeek": target_date.isoweekday(),
+                    "intervals": [{"startTime": "09:00:00", "endTime": "10:00:00"}],
+                }
+            ],
         },
         headers=admin_headers,
     )

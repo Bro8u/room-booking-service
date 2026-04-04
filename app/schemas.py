@@ -35,19 +35,35 @@ class RoomCreateResponse(BaseModel):
     room: RoomResponse
 
 
-class ScheduleCreateRequest(BaseModel):
-    roomId: uuid.UUID
-    daysOfWeek: list[int]
+class ScheduleIntervalRequest(BaseModel):
     startTime: time
     endTime: time
+
+
+class ScheduleDayRequest(BaseModel):
+    dayOfWeek: int
+    intervals: list[ScheduleIntervalRequest]
+
+
+class ScheduleCreateRequest(BaseModel):
+    roomId: uuid.UUID
+    days: list[ScheduleDayRequest]
+
+
+class ScheduleIntervalResponse(BaseModel):
+    startTime: str
+    endTime: str
+
+
+class ScheduleDayResponse(BaseModel):
+    dayOfWeek: int
+    intervals: list[ScheduleIntervalResponse]
 
 
 class ScheduleResponse(BaseModel):
     id: uuid.UUID
     roomId: uuid.UUID
-    daysOfWeek: list[int]
-    startTime: str
-    endTime: str
+    days: list[ScheduleDayResponse]
     createdAt: datetime
 
 
@@ -114,13 +130,35 @@ def to_room_response(room) -> RoomResponse:
     )
 
 
-def to_schedule_response(schedule) -> ScheduleResponse:
+def to_schedule_response(schedule, schedule_intervals) -> ScheduleResponse:
+    grouped_days = []
+    current_day = None
+
+    for interval in schedule_intervals:
+        if current_day is None or current_day["dayOfWeek"] != interval.day_of_week:
+            current_day = {
+                "dayOfWeek": interval.day_of_week,
+                "intervals": [],
+            }
+            grouped_days.append(current_day)
+
+        current_day["intervals"].append(
+            ScheduleIntervalResponse(
+                startTime=interval.start_time.isoformat(),
+                endTime=interval.end_time.isoformat(),
+            )
+        )
+
     return ScheduleResponse(
         id=schedule.id,
         roomId=schedule.room_id,
-        daysOfWeek=schedule.days_of_week,
-        startTime=schedule.start_time.strftime("%H:%M"),
-        endTime=schedule.end_time.strftime("%H:%M"),
+        days=[
+            ScheduleDayResponse(
+                dayOfWeek=day["dayOfWeek"],
+                intervals=day["intervals"],
+            )
+            for day in grouped_days
+        ],
         createdAt=schedule.created_at,
     )
 
