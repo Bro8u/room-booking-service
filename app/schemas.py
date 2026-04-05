@@ -2,15 +2,36 @@ import uuid
 from datetime import datetime, time
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class DummyLoginRequest(BaseModel):
     role: str
 
 
-class DummyLoginResponse(BaseModel):
+class AuthTokenResponse(BaseModel):
     token: str
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=3)
+    password: str = Field(min_length=1)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3)
+    password: str = Field(min_length=1)
+
+
+class UserResponse(BaseModel):
+    id: uuid.UUID
+    email: str
+    role: str
+    createdAt: datetime
+
+
+class RegisterResponse(BaseModel):
+    user: UserResponse
 
 
 class RoomCreateRequest(BaseModel):
@@ -127,6 +148,15 @@ def to_room_response(room) -> RoomResponse:
         description=room.description,
         capacity=room.capacity,
         createdAt=room.created_at,
+    )
+
+
+def to_user_response(user) -> UserResponse:
+    return UserResponse(
+        id=user.id,
+        email=user.email,
+        role=user.role,
+        createdAt=user.created_at,
     )
 
 

@@ -4,6 +4,7 @@ from datetime import timedelta
 import pytest
 
 from app import models, schemas
+from app.config import settings
 from app.errors import AppError
 from app.services import bookings as bookings_service
 from app.utils import utc_now
@@ -76,7 +77,31 @@ def test_booking_create_success(db_session):
     assert booking.status == "active"
     assert booking.slot_id == slot.id
     assert booking.user_id == user.id
-    assert booking.conference_link is None
+    assert booking.conference_link is not None
+    assert booking.conference_link.startswith("https://conference.local/")
+
+
+def test_booking_create_fails_when_conference_service_is_unavailable(db_session, monkeypatch):
+    user = create_user(db_session, role="user")
+    room = create_room(db_session)
+    start = utc_now() + timedelta(days=1)
+    end = start + timedelta(minutes=30)
+    slot = create_slot(db_session, room.id, start, end)
+
+    monkeypatch.setattr(settings, "conference_service_fail", True)
+
+    data = schemas.BookingCreateRequest(slotId=slot.id, createConferenceLink=True)
+
+    with pytest.raises(AppError) as exc:
+        bookings_service.create_booking(
+            db_session,
+            data,
+            {"id": user.id, "role": user.role, "email": user.email},
+        )
+
+    assert exc.value.status_code == 503
+    assert exc.value.code == "CONFERENCE_SERVICE_UNAVAILABLE"
+    assert db_session.query(models.Booking).count() == 0
 
 
 def test_booking_create_fails_if_slot_in_past(db_session):

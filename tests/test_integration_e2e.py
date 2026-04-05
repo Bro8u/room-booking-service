@@ -75,6 +75,7 @@ def test_e2e_create_room_flexible_schedule_and_booking(client):
     booking = create_booking_response.json()["booking"]
     assert booking["status"] == "active"
     assert booking["userId"] == USER_ID
+    assert booking["conferenceLink"].startswith("https://conference.local/")
 
 
 def test_e2e_cancel_booking_idempotent(client):

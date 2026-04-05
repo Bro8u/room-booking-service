@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from app.errors import AppError
 from app.repositories import bookings as bookings_repository
 from app.repositories import slots as slots_repository
+from app.services import conference as conference_service
 from app.utils import utc_now
 
 
@@ -18,12 +19,16 @@ def create_booking(db: Session, data, current_user: dict):
     if slot.start < utc_now():
         raise AppError(400, "INVALID_REQUEST", "cannot book slot in the past")
 
+    conference_link = None
+    if data.createConferenceLink:
+        conference_link = conference_service.create_conference_link(slot.id, current_user["id"])
+
     booking = bookings_repository.create_booking(
         db=db,
         slot_id=slot.id,
         user_id=current_user["id"],
         status="active",
-        conference_link=None,
+        conference_link=conference_link,
     )
 
     try:

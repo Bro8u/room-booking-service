@@ -7,7 +7,6 @@ from app.dependencies import get_current_user, get_db
 from app.schemas import (
     BookingCreateRequest,
     BookingCreateResponse,
-    BookingResponse,
     BookingsListResponse,
     BookingsMyResponse,
     PaginationResponse,

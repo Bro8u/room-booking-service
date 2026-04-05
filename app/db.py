@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 from app.config import settings
@@ -18,3 +18,6 @@ def set_postgres_timezone(dbapi_connection, connection_record) -> None:
 
 def create_db_and_tables() -> None:
     Base.metadata.create_all(bind=engine)
+    with engine.begin() as connection:
+        connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash VARCHAR(128)"))
+        connection.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_salt VARCHAR(64)"))
